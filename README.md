@@ -87,7 +87,7 @@ A pasta local `dados` é montada no contêiner; entradas e resultados permanecem
 
 - Windows, Linux ou macOS
 - [R](https://cran.r-project.org/), versão 4.5.0 ou posterior
-- A pasta de dados `dados` https://drive.google.com/file/d/1mE1IyT91-oy2ermkb-Q7DFGlyzrajMfh/view?usp=sharing (~5 GB). **Esta pasta não está incluída neste repositório Git** por causa do seu tamanho.
+- A pasta de dados `dados` https://drive.google.com/drive/u/4/folders/15mRYs24cTWXQQ3eAYL6quIRyxJnBcDGx (~5 GB). **Esta pasta não está incluída neste repositório Git** por causa do seu tamanho.
 
 ## Estrutura do repositório
 
