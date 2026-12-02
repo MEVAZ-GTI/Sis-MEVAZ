@@ -102,8 +102,8 @@ generate_dados_novos_option_a <- function(bacia_shp_path, cod_value, nomeac_valu
     final_lat <- NA_real_; final_lon <- NA_real_
   }
 
+  # NA mantem o modelo do novo acude pendente ate a confirmacao na etapa 6.
   normalized_mod_reg <- normalize_modreg(mod_reg_value)
-  if (is.na(normalized_mod_reg)) normalized_mod_reg <- "KNN"
 
   new_reservoir_data <- list(
     ACUDE = nomeac_value,

@@ -10,6 +10,24 @@
 
 VALID_MODREG_VALUES <- c("KNN", "ML", "Multimodelo", "Médias Regionais")
 
+# Confirma o modelo apenas para o novo acude, preservando CAV, conexoes,
+# tipos numericos e modelos dos reservatorios existentes na mesma planilha.
+confirm_reservoir_model <- function(path, code, model) {
+  model <- normalize_modreg(model)
+  if (is.na(model) || !model %in% c("KNN", "ML", "Multimodelo")) stop("Escolha um modelo de regionalização válido.")
+  data <- openxlsx::read.xlsx(path, colNames = FALSE, skipEmptyRows = FALSE, skipEmptyCols = FALSE)
+  row <- which(trimws(as.character(data[[1]])) == "MODELO_REGIONALIZACAO")
+  header <- which(trimws(as.character(data[[1]])) == "ID")
+  if (length(row) != 1L || length(header) != 1L) stop("A planilha da rede não possui a identificação do modelo.")
+  ids <- vapply(data, function(column) as.character(column[header]), character(1))
+  column <- which(ids == as.character(code))
+  if (length(column) != 1L || column == 1L) stop("O novo açude não foi encontrado na planilha da rede.")
+  workbook <- openxlsx::loadWorkbook(path)
+  openxlsx::writeData(workbook, 1, model, startRow = row, startCol = column, colNames = FALSE, rowNames = FALSE)
+  openxlsx::saveWorkbook(workbook, path, overwrite = TRUE)
+  invisible(model)
+}
+
 # ---- normalize_modreg: rotulos canonicos do modelo (NA se invalido) ----
 normalize_modreg <- function(value) {
   if (is.null(value) || length(value) == 0) return(NA_character_)

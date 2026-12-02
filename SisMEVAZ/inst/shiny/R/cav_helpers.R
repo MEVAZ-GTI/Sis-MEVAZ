@@ -12,6 +12,47 @@
   abs(a - b) <= (atol + rtol * abs(b))
 }
 
+cav_example_data <- function() {
+  data.frame(COTA = c(100, 101, 102), AREA_KM2 = c(0.20, 0.35, 0.50),
+    VOLUME_M3 = c(100000, 350000, 750000))
+}
+
+write_cav_template <- function(file) {
+  workbook <- openxlsx::createWorkbook()
+  openxlsx::addWorksheet(workbook, "CAV")
+  header <- openxlsx::createStyle(fontColour = "#FFFFFF", fgFill = "#00793C", textDecoration = "bold")
+  openxlsx::writeData(workbook, "CAV", cav_example_data(), headerStyle = header)
+  openxlsx::setColWidths(workbook, "CAV", cols = 1:3, widths = 18)
+  openxlsx::freezePane(workbook, "CAV", firstRow = TRUE)
+  openxlsx::writeComment(workbook, "CAV", col = 1, row = 1, comment = openxlsx::createComment(
+    "Valores apenas ilustrativos. Substitua pelas informações do seu açude. Mantenha os cabeçalhos COTA, AREA_KM2 e VOLUME_M3. Cota em metros, área em km² e volume em m³. A cota do sangradouro deve constar em uma das linhas.", author = "Sis-MEVAZ"))
+  openxlsx::saveWorkbook(workbook, file, overwrite = TRUE)
+}
+
+cav_curve_plot <- function(df, cota_sang, curve = c("volume", "area")) {
+  curve <- match.arg(curve)
+  volume <- curve == "volume"
+  x <- if (volume) df$VOLUME_M3 / 1e6 else df$AREA_KM2
+  axis <- if (volume) "Volume (hm³)" else "Área (km²)"
+  hover <- if (volume) "Volume: %{x:.3f} hm³" else "Área: %{x:.3f} km²"
+  lines <- list()
+  labels <- list()
+  if (length(cota_sang) == 1L && is.finite(cota_sang)) {
+    lines <- list(list(type = "line", xref = "paper", x0 = 0, x1 = 1,
+      yref = "y", y0 = cota_sang, y1 = cota_sang,
+      line = list(color = "#c0392b", width = 2, dash = "dash")))
+    labels <- list(list(xref = "paper", x = 1, xanchor = "right",
+      yref = "y", y = cota_sang, yanchor = "bottom",
+      text = sprintf("Cota do sangradouro: %g m", cota_sang),
+      showarrow = FALSE, font = list(color = "#c0392b"), bgcolor = "rgba(255,255,255,0.85)"))
+  }
+  plotly::plot_ly(x = x, y = df$COTA, type = "scatter", mode = "lines+markers",
+    name = if (volume) "Volume" else "Área",
+    hovertemplate = paste0(hover, "<br>Cota: %{y:.3f} m<extra></extra>")) |>
+    plotly::layout(xaxis = list(title = axis), yaxis = list(title = "Cota (m)"),
+      shapes = lines, annotations = labels)
+}
+
 # ---- ensure_spillway_cota_in_cav: erro se a cota nao consta (nao interpola) ----
 ensure_spillway_cota_in_cav <- function(df, cota_sang) {
   if (is.null(cota_sang) || (length(cota_sang) == 1 && is.na(cota_sang))) {

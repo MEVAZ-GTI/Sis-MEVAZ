@@ -79,6 +79,12 @@ BASINS_SF <- sf::st_read(
 )
 BASINS_SF <- sf::st_transform(BASINS_SF, 4326)
 
+MONITORED_RESERVOIRS_SF <- sf::st_read(
+  file.path(DADOS_DASH, "espelhos_acudes", "2_Espelhos_156_monitorados.shp"),
+  quiet = TRUE
+)
+MONITORED_RESERVOIRS_SF <- sf::st_transform(MONITORED_RESERVOIRS_SF, 4326)
+
 # Drenagem (Rios_mSimpl) - ja projetada em SIRGAS2000/UTM24S, mesma do Python.
 DRAINAGE_SF <- sf::st_read(
   file.path(DADOS_FIXOS, "Carac_Fisiograficas", "Drenagem", "Rios_mSimpl_1_100000_SRH.shp"),
@@ -135,6 +141,7 @@ for (f in list.files("R", pattern = "\\.R$", full.names = TRUE)) source(f)
 
 NAMED_DRAINAGE_LL <- named_river_layer(DRAINAGE_SF)
 
+
 # Limpa entradas de uma simulacao anterior a cada inicializacao do app
 # (equivalente ao "if __name__ == '__main__': clear_previous_simulation_data()"
 # do Python). Roda uma vez, quando o processo R arranca.
@@ -159,18 +166,35 @@ cav_modal_ui <- function() {
     shiny::fileInput("upload_cav_data", "Selecione o arquivo contendo a CAV",
                      accept = c(".csv", ".xlsx", ".xls"), buttonLabel = "Selecionar arquivo...",
                      placeholder = "Nenhum arquivo selecionado"),
-    shiny::tags$p("O arquivo deve conter as colunas COTA (m), AREA_KM2 (km²) e VOLUME_M3 (m³).",
-                  class = "mevaz-hint"),
+    shiny::div(class = "mevaz-model-explanations mevaz-cav-example",
+      shiny::tags$p(shiny::tags$strong("Exemplo do formato do arquivo")),
+      shiny::tags$table(
+        shiny::tags$thead(shiny::tags$tr(lapply(names(cav_example_data()), shiny::tags$th))),
+        shiny::tags$tbody(lapply(seq_len(nrow(cav_example_data())), function(i) {
+          shiny::tags$tr(lapply(cav_example_data()[i, ], function(value) shiny::tags$td(format(value, scientific = FALSE, trim = TRUE))))
+        }))
+      ),
+      shiny::tags$p("Valores apenas ilustrativos. Substitua pelos dados do seu açude."),
+      shiny::tags$ul(
+        shiny::tags$li("Formatos aceitos: CSV, XLSX ou XLS. Mantenha os nomes das três colunas exatamente como no exemplo."),
+        shiny::tags$li("COTA em metros; AREA_KM2 em km²; VOLUME_M3 em m³. Informe somente números nas células, sem escrever as unidades."),
+        shiny::tags$li("A cota do sangradouro deve constar em uma das linhas. Para CSV, use vírgula entre colunas e ponto como separador decimal.")
+      ),
+      shiny::downloadButton("download_cav_model", "Baixar modelo (.xlsx)", class = "btn-outline-primary")
+    ),
     shiny::uiOutput("input_feedback"),
     DT::DTOutput("cav_table"),
     shiny::uiOutput("save_feedback"),
     shiny::uiOutput("cav_requirements"),
     shiny::div(
       id = "cav_graph_container", style = "display:none; margin-top:15px;",
-      plotly::plotlyOutput("cav_graph")
+      shiny::div(class = "mevaz-cav-charts",
+        shiny::div(shiny::tags$h6("Cota × Volume"), plotly::plotlyOutput("cav_graph", height = "360px")),
+        shiny::div(shiny::tags$h6("Cota × Área"), plotly::plotlyOutput("cav_area_graph", height = "360px"))
+      )
     ),
     footer = shiny::tagList(
-      shiny::actionButton("ver_grafico_button", "Ver Gráfico", class = "btn-primary"),
+      shiny::actionButton("ver_grafico_button", "Ver Gráficos", class = "btn-primary"),
       shiny::actionButton("confirm_save_button", "Confirmar e Salvar", class = "btn-success"),
       shiny::modalButton("Fechar")
     )

@@ -150,8 +150,8 @@ build_dados_novos <- function(cod_value, nomeac_value, cota_sang_value, mod_reg_
   numeric_vars <- c("COTA_VERT_M", "COD_EST_EVAP", "LONG", "LAT", "ID_ACJUS",
                     "AREA_BAC_TOT_KM2", "AREA_BAC_INC_KM2")
 
+  # NA mantem o modelo do novo acude pendente ate a confirmacao na etapa 6.
   normalized_mod_reg <- normalize_modreg(mod_reg_value)
-  if (is.na(normalized_mod_reg)) normalized_mod_reg <- "KNN"
   station_code <- analysis$station_code
   new_reservoir_data <- list(
     ACUDE = nomeac_value,

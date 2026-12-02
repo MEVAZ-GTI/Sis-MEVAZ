@@ -34,12 +34,12 @@ server <- function(input, output, session) {
     network_feedback_msg(NULL)
   }, ignoreInit = TRUE, priority = 100)
   observeEvent(input$input_mod_reg, {
-    marcar_etapas(4:7, FALSE)
-    network_feedback_msg(NULL)
+    marcar_etapas(6:7, FALSE)
+    model_feedback_msg(NULL)
   }, ignoreInit = TRUE, priority = 100)
   observeEvent(input$input_id_jusante, {
     if (identical(wizard_branch(), "A")) {
-      marcar_etapas(5:7, FALSE)
+      marcar_etapas(4:7, FALSE)
       network_feedback_msg(NULL)
     }
   }, ignoreInit = TRUE, priority = 100)
@@ -75,7 +75,7 @@ server <- function(input, output, session) {
   outputOptions(output, "wizard_branch_js", suspendWhenHidden = FALSE)
 
   step_labels <- c("1" = "Identificação", "2" = "Localização", "3" = "Bacia",
-                   "4" = "Regionalização", "5" = "Rede e dados", "6" = "CAV", "7" = "Simulação")
+                   "4" = "Rede", "5" = "CAV", "6" = "Regionalização", "7" = "Simulação")
   output$wizard_stage_status <- renderUI({
     concluidas <- etapas_concluidas()
     tags$div(class = "wizard-status", role = "region", `aria-label` = "Andamento das etapas",
@@ -138,9 +138,7 @@ server <- function(input, output, session) {
   })
   observeEvent(input$btn_step4_back, wizard_step(3))
   observeEvent(input$btn_step4_next, {
-    if (!permitir_acao("btn_step4_next")) return()
-    marcar_etapas(4, TRUE)
-    wizard_step(5)
+    if (permitir_acao("btn_step4_next")) wizard_step(5)
   })
   observeEvent(input$btn_step5_back, wizard_step(4))
   observeEvent(input$btn_step5_next, {
@@ -148,7 +146,18 @@ server <- function(input, output, session) {
   })
   observeEvent(input$btn_step6_back, wizard_step(5))
   observeEvent(input$btn_step6_next, {
-    if (permitir_acao("btn_step6_next")) wizard_step(7)
+    if (!permitir_acao("btn_step6_next")) return()
+    result <- tryCatch(confirm_reservoir_model(
+      file.path(REDE_RES_TEST, "input", "Dados_Novos_Reservatorios.xlsx"),
+      input$input_cod, input$input_mod_reg), error = function(e) e)
+    if (inherits(result, "error")) {
+      marcar_etapas(6:7, FALSE)
+      model_feedback_msg(div(class = "alert alert-danger", conditionMessage(result)))
+      return()
+    }
+    model_feedback_msg(NULL)
+    marcar_etapas(6, TRUE)
+    wizard_step(7)
   })
   observeEvent(input$btn_step7_back, wizard_step(6))
 
@@ -159,6 +168,7 @@ server <- function(input, output, session) {
   analysis_results <- reactiveValues(
     station_code = NULL, basin_name = NULL, drainage_name = NULL,
     selected_point = NULL,  # list(lon=, lat=)
+    point_source = NULL,
     snap_distance = NULL,
     containing_sub_basin_area_sq_km = NULL, intersection_area_sq_km = NULL
   )
@@ -173,6 +183,8 @@ server <- function(input, output, session) {
   imported_basin <- reactiveVal(NULL)
   basin_feedback_msg <- reactiveVal(NULL)
   network_feedback_msg <- reactiveVal(NULL)
+  model_feedback_msg <- reactiveVal(NULL)
+  output$model_feedback <- renderUI(model_feedback_msg())
   output$basin_feedback <- renderUI(if (!etapas_concluidas()[3]) basin_feedback_msg())
   output$location_summary <- renderUI({
     req(etapas_concluidas()[2])
@@ -181,6 +193,11 @@ server <- function(input, output, session) {
       tags$dl(
         tags$dt("Rio/curso d’água:"), tags$dd(summary_name(analysis_results$drainage_name)),
         tags$dt("Região hidrográfica:"), tags$dd(summary_name(analysis_results$basin_name))
+      ),
+      tags$ul(class = "mevaz-point-legend", `aria-label` = "Legenda dos pontos no mapa",
+        tags$li(tags$span(class = "mevaz-point-symbol mevaz-point-original", `aria-hidden` = "true"),
+          if (identical(analysis_results$point_source, "Ponto clicado")) "Ponto clicado" else "Ponto informado por coordenadas"),
+        tags$li(tags$span(class = "mevaz-point-symbol mevaz-point-snapped", `aria-hidden` = "true"), "Ponto encaixado na drenagem")
       ),
       if (length(analysis_results$snap_distance) == 1L && analysis_results$snap_distance > 1000) {
         tags$p(sprintf("Atenção: o ponto foi encaixado a %.0f m do local informado. Confira sua localização no mapa.", analysis_results$snap_distance), class = "mevaz-summary-warning")
@@ -198,9 +215,32 @@ server <- function(input, output, session) {
       if (identical(wizard_branch(), "A")) tags$p("Na importação, o resumo apresenta a área do shapefile; a área incremental não é calculada nesta etapa.", class = "mevaz-summary-note")
     )
   })
-  output$network_feedback <- renderUI(if (!etapas_concluidas()[5]) network_feedback_msg())
+  output$network_feedback <- renderUI(if (!etapas_concluidas()[4]) network_feedback_msg())
+  output$network_members <- renderUI({
+    req(all(etapas_concluidas()[1:4]))
+    groups <- tryCatch({
+      network <- read_prepared_network(load_consolidated_reservoirs(),
+        file.path(REDE_RES_TEST, "input", "Dados_Novos_Reservatorios.xlsx"))
+      network_reservoir_groups(network, input$input_cod)
+    }, error = function(e) e)
+    if (inherits(groups, "error")) return(div(class = "alert alert-warning",
+      "Não foi possível consultar os reservatórios envolvidos. ", conditionMessage(groups)))
+    section <- function(title, reservoirs) {
+      tagList(tags$p(sprintf("%s (%d)", title, nrow(reservoirs)), class = "mevaz-network-group-title"),
+        if (nrow(reservoirs)) tags$ul(class = "mevaz-network-list", lapply(seq_len(nrow(reservoirs)), function(i) {
+          tags$li(sprintf("%s (código %s)", reservoirs$ACUDE[i], reservoirs$ID[i]))
+        })) else tags$p("Nenhum reservatório identificado.", class = "mevaz-summary-note"))
+    }
+    div(class = "mevaz-step-summary mevaz-network-members",
+      tags$p("Reservatórios envolvidos", class = "mevaz-summary-title"),
+      tags$p("Conexões após a inclusão do novo açude.", class = "mevaz-summary-note"),
+      section("i) Todos a montante", groups$all_upstream),
+      section("ii) Imediatamente a montante", groups$immediately_upstream),
+      section("iii) Imediatamente a jusante", groups$immediately_downstream)
+    )
+  })
   output$reservoir_sheet <- renderUI({
-    req(wizard_step() %in% 5:7)
+    req(wizard_step() %in% 4:7)
     confirmed <- etapas_concluidas()
     rows <- list()
     add_row <- function(label, value) {
@@ -218,13 +258,13 @@ server <- function(input, output, session) {
       add_row("Área total da bacia", summary_area(analysis_results$containing_sub_basin_area_sq_km))
       add_row("Área incremental", summary_area(analysis_results$intersection_area_sq_km))
     }
-    if (all(confirmed[1:4])) add_row("Regionalização", input$input_mod_reg)
-    add_row("Rede e dados", if (all(confirmed[1:5])) "Preparados" else "Preparação pendente")
+    add_row("Rede", if (all(confirmed[1:4])) "Preparada" else "Preparação pendente")
     cav <- confirmed_cav()
-    if (all(confirmed[1:6]) && !is.null(cav)) {
+    if (all(confirmed[1:5]) && !is.null(cav)) {
       add_row("Cota do sangradouro", paste0(results_number(cav$cota, 3), " m"))
       add_row("Capacidade do açude", paste0(results_number(cav$capacity_hm3, 3), " hm³"))
     }
+    if (all(confirmed[1:4]) && confirmed[6]) add_row("Regionalização", input$input_mod_reg)
     if (all(confirmed)) {
       add_row("Simulação", "Concluída")
       current <- tryCatch(read_results_snapshot(REDE_RES_TEST), error = function(e) NULL)
@@ -254,7 +294,7 @@ server <- function(input, output, session) {
   standalone_state <- reactiveVal(FALSE)
   cav_data <- reactiveVal(data.frame(COTA = numeric(0), AREA_KM2 = numeric(0), VOLUME_M3 = numeric(0)))
   observeEvent(list(cav_data(), input$input_cota_sang), {
-    marcar_etapas(6:7, FALSE)
+    marcar_etapas(c(5, 7), FALSE)
   }, ignoreInit = TRUE, priority = 100)
   observeEvent(list(input$input_lat, input$input_lon), {
     if (!ponto_bloqueado() && identical(input$location_method, "coordinates")) marcar_etapas(2:7, FALSE)
@@ -291,10 +331,7 @@ server <- function(input, output, session) {
     }
     bacia <- if (!is.null(metodo)) metodo else
       if (!e[3] || !bacia_tracada()) "Trace ou importe e confira a bacia na etapa 3." else NULL
-    modelo <- if (!is.null(bacia)) bacia else
-      if (is.null(input$input_mod_reg) || !input$input_mod_reg %in% c("KNN", "ML", "Multimodelo")) "Escolha um modelo de regionalização na etapa 4." else NULL
-    preparacao <- if (!is.null(modelo)) modelo else
-      if (!e[4]) "Confirme o modelo de regionalização na etapa 4." else NULL
+    preparacao <- bacia
     cascata <- if (!is.null(preparacao)) preparacao else
       if (!identical(wizard_branch(), "B")) "Escolha o traçado automático na etapa 3." else NULL
     gerar_importacao <- if (!is.null(preparacao)) preparacao else
@@ -303,7 +340,7 @@ server <- function(input, output, session) {
         "Informe um código a jusante da rede consolidada, ou 0 quando não houver reservatório a jusante."
       } else NULL
     dados <- if (!is.null(preparacao)) preparacao else
-      if (!e[5]) "Prepare a rede e os dados na etapa 5 antes de continuar." else NULL
+      if (!e[4]) "Prepare a rede na etapa 4 antes de continuar." else NULL
     salvar <- dados
     if (is.null(salvar)) {
       df <- cav_data()
@@ -311,8 +348,12 @@ server <- function(input, output, session) {
         tryCatch({ ensure_spillway_cota_in_cav(df, input$input_cota_sang); NULL },
                  error = function(e) conditionMessage(e))
     }
-    simulacao <- if (!is.null(dados)) dados else
-      if (!e[6]) "Confirme e salve o CAV com a cota do sangrador antes de continuar." else NULL
+    cav_pronta <- if (!is.null(dados)) dados else
+      if (!e[5]) "Confirme e salve a CAV e a cota do sangradouro na etapa 5." else NULL
+    modelo <- if (!is.null(cav_pronta)) cav_pronta else
+      if (is.null(input$input_mod_reg) || !input$input_mod_reg %in% c("KNN", "ML", "Multimodelo")) "Escolha um modelo de regionalização na etapa 6." else NULL
+    simulacao <- if (!is.null(modelo)) modelo else
+      if (!e[6]) "Confirme o modelo de regionalização na etapa 6 antes de simular." else NULL
     list(validate_codigo_button = if (!inteiro_valido(input$input_cod)) "Informe um código válido." else NULL,
          btn_step1_next = cadastro,
          submit_button = if (!is.null(localizacao)) localizacao else
@@ -321,10 +362,10 @@ server <- function(input, output, session) {
              if (!coordenadas_validas()) "Informe latitude e longitude válidas para desenhar o ponto." else NULL,
          btn_step2_next = metodo, btn_step3_next = bacia, import_basin_button = importacao,
          run_r_script = automatico, traca_cascata = cascata, btn_gerar_dados = gerar_importacao,
-         btn_step4_next = modelo, btn_step5_next = dados, cav_button = dados, confirm_save_button = salvar,
+         btn_step4_next = dados, btn_step5_next = cav_pronta, cav_button = dados, confirm_save_button = salvar,
          ver_grafico_button = if (!is.null(dados)) dados else
            if (!nrow(cav_data())) "Selecione um arquivo CAV para visualizar o gráfico." else NULL,
-         btn_step6_next = simulacao, open_simula_button = simulacao)
+         btn_step6_next = modelo, open_simula_button = simulacao)
   })
 
   permitir_acao <- function(id) {
@@ -342,9 +383,8 @@ server <- function(input, output, session) {
     ids <- switch(as.character(wizard_step()),
       "1" = "btn_step1_next", "2" = c(if (identical(input$location_method, "coordinates")) "submit_button", "btn_step2_next"),
       "3" = c(if (identical(wizard_branch(), "B")) "run_r_script" else "import_basin_button", "btn_step3_next"),
-      "4" = "btn_step4_next",
-      "5" = c(if (identical(wizard_branch(), "B")) "traca_cascata" else "btn_gerar_dados", "btn_step5_next"),
-      "6" = c("cav_button", "btn_step6_next"), "7" = "open_simula_button")
+      "4" = c(if (identical(wizard_branch(), "B")) "traca_cascata" else "btn_gerar_dados", "btn_step4_next"),
+      "5" = c("cav_button", "btn_step5_next"), "6" = "btn_step6_next", "7" = "open_simula_button")
     mensagens <- unique(unlist(regras[ids], use.names = FALSE))
     if (wizard_step() == 2 && (etapas_concluidas()[2] || ponto_bloqueado())) mensagens <- regras$btn_step2_next
     if (length(mensagens)) div(class = "alert alert-info", role = "status",
@@ -379,10 +419,12 @@ server <- function(input, output, session) {
     standalone_state(FALSE)
     cav_data(data.frame(COTA = numeric(0), AREA_KM2 = numeric(0), VOLUME_M3 = numeric(0)))
     confirmed_cav(NULL)
+    model_feedback_msg(NULL)
     analysis_results$station_code <- NULL
     analysis_results$basin_name <- NULL
     analysis_results$drainage_name <- NULL
     analysis_results$selected_point <- NULL
+    analysis_results$point_source <- NULL
     analysis_results$snap_distance <- NULL
     analysis_results$containing_sub_basin_area_sq_km <- NULL
     analysis_results$intersection_area_sq_km <- NULL
@@ -463,6 +505,7 @@ server <- function(input, output, session) {
     snap_lon <- unname(np["lon"]); snap_lat <- unname(np["lat"])
     snap_dist <- unname(np["distance"])
     run_point_analysis(snap_lon, snap_lat)
+    analysis_results$point_source <- raw_label
     analysis_results$snap_distance <- snap_dist
 
     leaflet::leafletProxy("map") |>
@@ -522,7 +565,7 @@ server <- function(input, output, session) {
   })
 
   # =====================================================================
-  # Etapas 3 e 5 (B) — tracar bacia, depois preparar a rede
+  # Etapas 3 e 4 (B) — tracar bacia, depois preparar a rede
   # =====================================================================
   observeEvent(input$run_r_script, {
     if (!permitir_acao("run_r_script")) return()
@@ -580,7 +623,7 @@ server <- function(input, output, session) {
       ponto_bloqueado(TRUE)
       bacia_tracada(TRUE)
       marcar_etapas(3, TRUE)
-      basin_feedback_msg(div(class = "alert alert-success", "Bacia traçada. Avance para escolher o modelo de regionalização."))
+      basin_feedback_msg(div(class = "alert alert-success", "Bacia traçada. Avance para preparar a rede."))
       analysis_results$containing_sub_basin_area_sq_km <- result$pr$bacia_area
       analysis_results$intersection_area_sq_km <- result$pr$intersection_area
 
@@ -636,7 +679,7 @@ server <- function(input, output, session) {
     if (!permitir_acao("traca_cascata")) return()
     cod_value <- suppressWarnings(as.integer(input$input_cod))
     nomeac_value <- input$input_nomeac
-    mod_reg_value <- input$input_mod_reg
+    mod_reg_value <- NA_character_
 
     tabela_cas <- tabela_cas_state()
     if (is.null(tabela_cas)) {
@@ -645,7 +688,7 @@ server <- function(input, output, session) {
     }
 
     withProgress(message = "Traçando a cascata...", {
-      marcar_etapas(5:7, FALSE)
+      marcar_etapas(4:7, FALSE)
       network_feedback_msg(NULL)
       result <- tryCatch({
         reservoir_table <- load_consolidated_reservoirs()
@@ -669,9 +712,9 @@ server <- function(input, output, session) {
         return()
       }
 
-      network_feedback_msg(div(class = "alert alert-success", "Rede e dados preparados. Avance para informar a CAV."))
+      network_feedback_msg(div(class = "alert alert-success", "Rede preparada. Avance para informar a CAV."))
       casc <- result$cascata
-      marcar_etapas(5, TRUE)
+      marcar_etapas(4, TRUE)
       proxy <- leaflet::leafletProxy("map") |> leaflet::clearGroup("cascata")
       if (nrow(casc) > 0) {
         for (i in seq_len(nrow(casc))) {
@@ -704,7 +747,7 @@ server <- function(input, output, session) {
   })
 
   # =====================================================================
-  # Etapas 3 e 5 (A) — importar bacia, depois preparar os dados
+  # Etapas 3 e 4 (A) — importar bacia, depois preparar os dados
   # =====================================================================
   observeEvent(input$import_basin_button, {
     if (!permitir_acao("import_basin_button")) return()
@@ -727,7 +770,7 @@ server <- function(input, output, session) {
     bacia_tracada(TRUE)
     marcar_etapas(3, TRUE)
     ponto_bloqueado(TRUE)
-    basin_feedback_msg(div(class = "alert alert-success", "Bacia importada e conferida. Avance para escolher o modelo de regionalização."))
+    basin_feedback_msg(div(class = "alert alert-success", "Bacia importada e conferida. Avance para preparar a rede."))
     leaflet::leafletProxy("map") |>
       leaflet::clearGroup("bacia") |>
       leaflet::addPolygons(data = result$geometry, color = "green", weight = 2,
@@ -740,27 +783,32 @@ server <- function(input, output, session) {
     analysis <- list(station_code = analysis_results$station_code,
       basin_name = analysis_results$basin_name, drainage_name = analysis_results$drainage_name,
       selected_point = analysis_results$selected_point)
-    withProgress(message = "Preparando a rede e os dados...", {
-      marcar_etapas(5:7, FALSE)
+    withProgress(message = "Preparando a rede...", {
+      marcar_etapas(4:7, FALSE)
       clear_previous_simulation_data()
       result <- tryCatch(generate_dados_novos_option_a(imported$path,
-        input$input_cod, input$input_nomeac, input$input_mod_reg, input$input_id_jusante,
+        input$input_cod, input$input_nomeac, NA_character_, input$input_id_jusante,
         analysis, input$input_lat, input$input_lon), error = function(e) e)
     })
     if (inherits(result, "error")) {
       network_feedback_msg(div(class = "alert alert-danger", conditionMessage(result)))
       return()
     }
-    marcar_etapas(5, TRUE)
-    network_feedback_msg(div(class = "alert alert-success", "Rede e dados preparados. Avance para informar a CAV."))
+    marcar_etapas(4, TRUE)
+    network_feedback_msg(div(class = "alert alert-success", "Rede preparada. Avance para informar a CAV."))
   })
 
   # =====================================================================
-  # Etapa 6 — CAV
+  # Etapa 5 — CAV
   # =====================================================================
   observeEvent(input$cav_button, {
     if (permitir_acao("cav_button")) showModal(cav_modal_ui())
   })
+
+  output$download_cav_model <- downloadHandler(
+    filename = function() "Modelo_CAV.xlsx",
+    content = function(file) write_cav_template(file)
+  )
 
   output$cav_table <- DT::renderDT({
     DT::datatable(
@@ -787,29 +835,16 @@ server <- function(input, output, session) {
   output$cav_graph <- plotly::renderPlotly({
     df <- cav_data()
     req(nrow(df) > 0)
-    cota_sang <- input$input_cota_sang
-    linhas <- list()
-    rotulos <- list()
-    if (length(cota_sang) == 1L && is.finite(cota_sang)) {
-      linhas <- list(list(
-        type = "line", xref = "paper", x0 = 0, x1 = 1,
-        yref = "y", y0 = cota_sang, y1 = cota_sang,
-        line = list(color = "#c0392b", width = 2, dash = "dash")
-      ))
-      rotulos <- list(list(
-        xref = "paper", x = 1, xanchor = "right",
-        yref = "y", y = cota_sang, yanchor = "bottom",
-        text = sprintf("Cota do sangradouro: %g m", cota_sang),
-        showarrow = FALSE, font = list(color = "#c0392b"),
-        bgcolor = "rgba(255,255,255,0.85)"
-      ))
-    }
-    plotly::plot_ly(df, x = ~I(VOLUME_M3 / 1e6), y = ~COTA, type = "scatter", mode = "lines+markers", name = "Volume",
-      hovertemplate = "Volume: %{x:.3f} hm³<br>Cota: %{y:.3f} m<extra></extra>") |>
-      plotly::layout(xaxis = list(title = "Volume (hm³)"), yaxis = list(title = "Cota (m)"),
-                     shapes = linhas, annotations = rotulos)
+    cav_curve_plot(df, input$input_cota_sang, "volume")
   })
   outputOptions(output, "cav_graph", suspendWhenHidden = FALSE)
+
+  output$cav_area_graph <- plotly::renderPlotly({
+    df <- cav_data()
+    req(nrow(df) > 0)
+    cav_curve_plot(df, input$input_cota_sang, "area")
+  })
+  outputOptions(output, "cav_area_graph", suspendWhenHidden = FALSE)
 
   observeEvent(input$upload_cav_data, {
     if (!permitir_acao("cav_button")) return()
@@ -849,7 +884,7 @@ server <- function(input, output, session) {
 
   observeEvent(input$confirm_save_button, {
     if (!permitir_acao("confirm_save_button")) return()
-    marcar_etapas(6:7, FALSE)
+    marcar_etapas(c(5, 7), FALSE)
     cod <- input$input_cod
     cota_sang <- input$input_cota_sang
     df <- cav_data()
@@ -866,7 +901,7 @@ server <- function(input, output, session) {
       save_feedback_msg(div(class = "alert alert-danger", conditionMessage(result)))
     } else {
       confirmed_cav(result)
-      marcar_etapas(6, TRUE)
+      marcar_etapas(5, TRUE)
       save_feedback_msg(div(class = "alert alert-success", "Dados salvos com sucesso!"))
     }
   })
@@ -1136,31 +1171,50 @@ server <- function(input, output, session) {
         fillOpacity = 0.05,
         group = "Regiões hidrográficas"
       ) |>
-      # Rede de drenagem ANADEM (o mesmo alvo de find_nearest_point()): so
-      # aparece a partir do zoom 9 - no zoom estadual (7) seria uma pelota
-      # ilegivel de milhares de linhas. O encaixe do ponto e sempre no
-      # servidor, em resolucao total, independente do que esta desenhado.
       leaflet::addPolylines(
         data = VETOR_RIOS_LL,
-        color = "#1E90FF",
-        weight = 1.2,
-        opacity = 0.75,
+        color = "#1E90FF", weight = 1.2, opacity = 0.75,
         group = "Rede de drenagem"
       ) |>
       leaflet::addMapPane("named-rivers", zIndex = 450) |>
       leaflet::addPolylines(
         data = NAMED_DRAINAGE_LL,
-        color = "#008a87", weight = 2, opacity = 0.75,
+        # Camada transparente para consulta dos nomes ao passar o mouse.
+        color = "#008a87", weight = 8, opacity = 0,
         options = leaflet::pathOptions(pane = "named-rivers"),
         label = ~as.character(river_name),
         labelOptions = leaflet::labelOptions(direction = "auto"),
         group = "Rios com nome cadastrado"
       ) |>
+      leaflet::addMapPane("monitored-reservoirs", zIndex = 460) |>
+      leaflet::addPolygons(
+        data = MONITORED_RESERVOIRS_SF,
+        color = "#1769aa", weight = 1.5,
+        fillColor = "#52b5e5", fillOpacity = 0.5,
+        options = leaflet::pathOptions(pane = "monitored-reservoirs"),
+        label = ~paste0(DESCRICA2, " (", IDENTIFI10, ")"),
+        popup = ~paste0(
+          "<strong>", htmltools::htmlEscape(as.character(DESCRICA2)), "</strong>",
+          "<br>Código: ", htmltools::htmlEscape(as.character(IDENTIFI10)),
+          "<br>Rio/curso d’água: ", htmltools::htmlEscape(as.character(RIORIACH1)),
+          "<br>Bacia hidrográfica: ", htmltools::htmlEscape(as.character(BACIA8))
+        ),
+        group = "Reservatórios monitorados"
+      ) |>
       leaflet::addLayersControl(
-        overlayGroups = c("Rede de drenagem", "Rios com nome cadastrado", "Regiões hidrográficas"),
+        overlayGroups = c("Rede de drenagem", "Reservatórios monitorados", "Regiões hidrográficas"),
         options = leaflet::layersControlOptions(collapsed = TRUE)
       ) |>
       leaflet::groupOptions("Rede de drenagem", zoomLevels = 9:18) |>
-      leaflet::groupOptions("Rios com nome cadastrado", zoomLevels = 9:18)
+      leaflet::groupOptions("Rios com nome cadastrado", zoomLevels = 9:18) |>
+      htmlwidgets::onRender("function(el, x) {
+        // Aguarda a primeira pintura das camadas antes de liberar o mapa.
+        window.requestAnimationFrame(function() {
+          window.requestAnimationFrame(function() {
+            var loading = document.getElementById('map-loading');
+            if (loading) loading.remove();
+          });
+        });
+      }")
   })
 }

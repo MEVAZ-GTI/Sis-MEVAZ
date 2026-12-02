@@ -19,7 +19,7 @@ ui <- bslib::page_fluid(
   title = "MEVAZ",
   shinyjs::useShinyjs(),
   tags$head(
-    tags$link(rel = "stylesheet", type = "text/css", href = "funceme_theme.css?v=20261015-reservoir-sheet"),
+    tags$link(rel = "stylesheet", type = "text/css", href = "funceme_theme.css?v=20261109-map-loading"),
     tags$script(src = "simulation_timer.js", defer = NA)
   ),
 
@@ -27,7 +27,10 @@ ui <- bslib::page_fluid(
   tags$div(
     class = "funceme-header",
     tags$div(class = "funceme-logo-badge",
-             tags$img(src = "logo_funceme.png", alt = "FUNCEME e Governo do Estado do Ceará")),
+             tags$img(src = "logo_MEVAZ.png", alt = "MEVAZ"),
+             tags$img(src = "logo_funceme.png?v=20261106-2", alt = "FUNCEME"),
+             tags$img(src = "logo_cogerh.png", alt = "COGERH — Companhia de Gestão dos Recursos Hídricos"),
+             tags$img(src = "logo_ceara.png", alt = "Governo do Estado do Ceará")),
     tags$div(
       class = "funceme-header-text",
       tags$p("MEVAZ", class = "funceme-header-title"),
@@ -128,8 +131,36 @@ ui <- bslib::page_fluid(
         half_button_row("btn_step3_back", "← Voltar", "btn_step3_next", "Avançar →")
       ),
 
-      # ===== ETAPA 4: Modelo de regionalizacao =====
-      step_box("4", "Etapa 4 — Modelo de regionalização",
+      # ===== ETAPA 4: Preparacao da rede =====
+      step_box("4", "Etapa 4 — Preparação da rede",
+        div(class = "mevaz-model-explanations",
+          tags$p(tags$strong("O que é o traçado da rede/cascata?")),
+          tags$p("Identifica como o novo açude se conecta aos reservatórios a montante e a jusante, seguindo o caminho da água. Essa organização permite simular como sua inclusão afeta os demais reservatórios da rede.")
+        ),
+        conditionalPanel(condition = "output.wizard_branch_js == 'B'",
+          tags$p("Prepare a rede de reservatórios envolvidos usando a bacia traçada.", class = "mevaz-hint"),
+          actionButton("traca_cascata", "Preparar rede", class = "btn-primary rounded-pill w-100 mb-2")
+        ),
+        conditionalPanel(condition = "output.wizard_branch_js == 'A'",
+          tags$p("Informe o reservatório a jusante para preparar a rede associada à bacia importada.", class = "mevaz-hint"),
+          numericInput("input_id_jusante", "Código do reservatório a jusante:", value = NA, width = "100%"),
+          tags$p("Use 0 quando não houver reservatório a jusante.", class = "mevaz-hint"),
+          actionButton("btn_gerar_dados", "Preparar rede", class = "btn-primary rounded-pill w-100 mb-2")
+        ),
+        uiOutput("network_feedback"),
+        uiOutput("network_members"),
+        half_button_row("btn_step4_back", "← Voltar", "btn_step4_next", "Avançar →")
+      ),
+
+      # ===== ETAPA 5: CAV =====
+      step_box("5", "Etapa 5 — CAV e cota do sangradouro",
+        tags$p("Selecione o arquivo da curva Cota-Área-Volume e informe a cota do sangradouro do novo reservatório.", style = "text-align:center;"),
+        actionButton("cav_button", "Importar arquivo CAV", class = "btn-outline-primary rounded-pill w-100 mb-2"),
+        half_button_row("btn_step5_back", "← Voltar", "btn_step5_next", "Avançar →")
+      ),
+
+      # ===== ETAPA 6: Modelo de regionalizacao =====
+      step_box("6", "Etapa 6 — Modelo de regionalização",
         tags$p("Escolha como estimar as afluências do novo açude a partir das características da bacia.", class = "mevaz-hint"),
         radioButtons("input_mod_reg", "Modelo de regionalização:",
           choices = c("KNN — Similaridade entre bacias" = "KNN", "ML — Modelo linear" = "ML", "Multimodelo — Combinação de KNN\u00a0e\u00a0ML" = "Multimodelo"), selected = "KNN", width = "100%"),
@@ -138,30 +169,8 @@ ui <- bslib::page_fluid(
           tags$p(tags$strong("ML: "), "Estima os parâmetros do modelo hidrológico por relações lineares com as características da bacia e a precipitação média."),
           tags$p(tags$strong("Multimodelo: "), "Utiliza a média das séries de afluência estimadas por KNN e ML.")
         ),
-        half_button_row("btn_step4_back", "← Voltar", "btn_step4_next", "Confirmar e avançar →")
-      ),
-
-      # ===== ETAPA 5: Preparacao da rede =====
-      step_box("5", "Etapa 5 — Preparação da rede e dos dados",
-        conditionalPanel(condition = "output.wizard_branch_js == 'B'",
-          tags$p("Prepare a cascata e os dados dos reservatórios envolvidos usando a bacia traçada e o modelo escolhido.", class = "mevaz-hint"),
-          actionButton("traca_cascata", "Preparar rede e dados", class = "btn-primary rounded-pill w-100 mb-2")
-        ),
-        conditionalPanel(condition = "output.wizard_branch_js == 'A'",
-          tags$p("Informe o reservatório a jusante para preparar os dados da bacia importada.", class = "mevaz-hint"),
-          numericInput("input_id_jusante", "Código do reservatório a jusante:", value = NA, width = "100%"),
-          tags$p("Use 0 quando não houver reservatório a jusante.", class = "mevaz-hint"),
-          actionButton("btn_gerar_dados", "Preparar rede e dados", class = "btn-primary rounded-pill w-100 mb-2")
-        ),
-        uiOutput("network_feedback"),
-        half_button_row("btn_step5_back", "← Voltar", "btn_step5_next", "Avançar →")
-      ),
-
-      # ===== ETAPA 6: CAV =====
-      step_box("6", "Etapa 6 — CAV e cota do sangradouro",
-        tags$p("Selecione o arquivo da curva Cota-Área-Volume e informe a cota do sangradouro do novo reservatório.", style = "text-align:center;"),
-        actionButton("cav_button", "Importar arquivo CAV", class = "btn-outline-primary rounded-pill w-100 mb-2"),
-        half_button_row("btn_step6_back", "← Voltar", "btn_step6_next", "Avançar →")
+        uiOutput("model_feedback"),
+        half_button_row("btn_step6_back", "← Voltar", "btn_step6_next", "Confirmar e avançar →")
       ),
 
       # ===== ETAPA 7: Simulacao =====
@@ -180,6 +189,15 @@ ui <- bslib::page_fluid(
     ),
 
     # ---- Carta (leaflet) ----
-    tags$div(class = "mevaz-map", leaflet::leafletOutput("map", height = "100%"))
+    tags$div(class = "mevaz-map",
+      leaflet::leafletOutput("map", height = "100%"),
+      tags$div(id = "map-loading", class = "mevaz-map-loading",
+        role = "status", `aria-live` = "polite",
+        tags$div(class = "mevaz-map-loading-card",
+          tags$span(class = "mevaz-map-spinner", `aria-hidden` = "true"),
+          tags$span("Carregando o mapa...")
+        )
+      )
+    )
   )
 )
