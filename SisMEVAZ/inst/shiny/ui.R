@@ -19,8 +19,9 @@ ui <- bslib::page_fluid(
   title = "MEVAZ",
   shinyjs::useShinyjs(),
   tags$head(
-    tags$link(rel = "stylesheet", type = "text/css", href = "funceme_theme.css?v=20261109-map-loading"),
-    tags$script(src = "simulation_timer.js", defer = NA)
+    tags$link(rel = "stylesheet", type = "text/css", href = "funceme_theme.css?v=20261210-plot-download"),
+    tags$script(src = "simulation_timer.js", defer = NA),
+    tags$script(src = "plot_download.js?v=20261210", defer = NA)
   ),
 
   # ---- Cabecalho institucional FUNCEME ----

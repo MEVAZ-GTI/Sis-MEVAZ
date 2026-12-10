@@ -189,8 +189,8 @@ cav_modal_ui <- function() {
     shiny::div(
       id = "cav_graph_container", style = "display:none; margin-top:15px;",
       shiny::div(class = "mevaz-cav-charts",
-        shiny::div(shiny::tags$h6("Cota × Volume"), plotly::plotlyOutput("cav_graph", height = "360px")),
-        shiny::div(shiny::tags$h6("Cota × Área"), plotly::plotlyOutput("cav_area_graph", height = "360px"))
+        shiny::div(shiny::tags$h6("Cota × Volume"), downloadable_plot("cav_graph", height = "360px")),
+        shiny::div(shiny::tags$h6("Cota × Área"), downloadable_plot("cav_area_graph", height = "360px"))
       )
     ),
     footer = shiny::tagList(

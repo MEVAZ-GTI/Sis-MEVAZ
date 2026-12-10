@@ -938,10 +938,12 @@ server <- function(input, output, session) {
           tagList(
             "Simulação concluída com sucesso.",
             tags$br(), tags$br(),
-            downloadButton("download_sintese", "Baixar Sintese.xlsx")
+            downloadButton("download_sintese", "Baixar resultados da rede do Ceará"),
+            tags$br(), tags$br(),
+            downloadButton("download_inclusion_summary", "Baixar síntese do novo reservatório")
           )
         } else {
-          "Simulação concluída, mas Sintese.xlsx não foi encontrado."
+          "Simulação concluída, mas o relatório da rede não foi encontrado."
         },
         footer = tagList(
           modalButton("Fechar"),
@@ -958,7 +960,9 @@ server <- function(input, output, session) {
       after <- read_results_snapshot(REDE_RES_TEST)
       before <- tryCatch(read_results_snapshot(REDE_RES_CONS), error = function(e) NULL)
       series <- tryCatch(read_results_series(REDE_RES_TEST), error = function(e) NULL)
-      list(after = after, before = before, new_id = as.character(input$input_cod), series = series)
+      before_series <- tryCatch(read_results_series(REDE_RES_CONS), error = function(e) NULL)
+      list(after = after, before = before, new_id = as.character(input$input_cod),
+        series = series, before_series = before_series)
     }, error = function(e) e)
     if (inherits(loaded, "error")) {
       showModal(modalDialog(title = "Resultados", "Não foi possível carregar os resultados da simulação.",
@@ -974,19 +978,53 @@ server <- function(input, output, session) {
             tags$p("Reservatórios existentes com mudança na vazão regularizada em relação à rede consolidada, para a garantia selecionada."),
             selectInput("results_guarantee", "Garantia de atendimento", choices = c("90% — Q90" = "Q90", "95% — Q95" = "Q95", "98% — Q98" = "Q98")),
             tags$p("As vazões usam o método escolhido para cada reservatório. Confira os métodos antes e depois na tabela. Reservatórios sem resultado anterior disponível não entram na comparação; percentuais com vazão anterior zero não são calculados."),
-            plotly::plotlyOutput("results_impact_plot", height = "360px"),
-            DT::DTOutput("results_impact_table")
+            downloadable_plot("results_impact_plot", height = "360px"),
+            DT::DTOutput("results_impact_table"),
+            tags$hr(),
+            tags$h4("Mapa dos impactos na rede"),
+            tags$p("Localização dos reservatórios existentes da tabela acima, para a garantia selecionada. Vermelho indica redução e verde indica aumento da vazão regularizada. O tamanho do círculo representa a magnitude da diferença em m³/s. Clique para consultar os valores."),
+            uiOutput("results_impact_map_info"),
+            tags$hr(),
+            tags$h4("Volume dos reservatórios existentes antes e depois da inclusão do novo açude"),
+            tags$p("Comparação para os reservatórios da tabela acima. Cada cenário usa sua própria vazão regularizada e seu método de regionalização; as curvas reúnem esses efeitos."),
+            uiOutput("results_storage_controls"),
+            uiOutput("results_storage_comparison_info")
           ),
           tabPanel("Séries da simulação",
             tags$p("Resultados mensais do cenário com o novo reservatório, usando o método de regionalização escolhido para cada reservatório."),
             uiOutput("results_series_controls"),
             uiOutput("results_series_description"),
             tags$p("Selecione o período ou use a faixa abaixo dos gráficos para aproximar um intervalo. Passe o mouse para consultar valores; clique na legenda para ocultar ou mostrar curvas."),
-            uiOutput("results_series_charts")
+            uiOutput("results_series_charts"),
+            tags$hr(),
+            tags$h4("Calendário de falhas de atendimento"),
+            tags$p("Cada célula representa um mês: verde indica atendimento da vazão de referência; vermelho indica retirada inferior à referência; cinza indica ausência de dados ou mês fora do período. Passe o mouse para consultar a retirada, a referência e o déficit percentual."),
+            tags$p("A referência é a vazão regularizada da garantia selecionada em cada cenário, que pode ser diferente antes e depois. O calendário mostra falhas mensais; sua frequência pode diferir da garantia quando o cálculo usa critério anual ou quando o período é recortado."),
+            uiOutput("results_failure_calendars"),
+            tags$hr(),
+            tags$h4("Análises complementares"),
+            tags$p("Os gráficos abaixo usam o reservatório, a garantia e o período selecionados nesta aba, no cenário com o novo açude. São resumos dos meses disponíveis, não previsões."),
+            tabsetPanel(
+              tabPanel("Sazonalidade",
+                tags$p("Médias de todos os janeiros, fevereiros e demais meses do período selecionado. O volume é apresentado separadamente das vazões. Meses sem dados ficam em branco; passe o mouse para consultar quantos registros compõem cada média."),
+                downloadable_plot("results_seasonal_flows", height = "350px"),
+                downloadable_plot("results_seasonal_volume", height = "350px")),
+              tabPanel("Permanência das afluências",
+                tags$p("Afluências mensais ordenadas da maior para a menor. O eixo horizontal estima o percentual de tempo em que cada vazão é igualada ou superada, pela posição m/(n+1). A curva descreve o período selecionado e não representa a vazão regularizada ou sua garantia de atendimento."),
+                uiOutput("results_duration_info"),
+                downloadable_plot("results_inflow_duration", height = "400px")),
+              tabPanel("Distribuição do armazenamento",
+                tags$p("Percentual dos meses com volume ao fim do mês em cada faixa de armazenamento. Apenas valores válidos entram no cálculo; os intervalos se ajustam aos dados selecionados."),
+                uiOutput("results_distribution_info"),
+                downloadable_plot("results_storage_distribution", height = "400px"))
+            )
           )
         )
       ),
-      footer = tagList(downloadButton("download_results_sintese", "Baixar Sintese.xlsx"), modalButton("Fechar")),
+      footer = tagList(
+        downloadButton("download_results_sintese", "Baixar resultados da rede do Ceará"),
+        downloadButton("download_results_inclusion_summary", "Baixar síntese do novo reservatório"),
+        modalButton("Fechar")),
       easyClose = TRUE
     ))
   }
@@ -1052,6 +1090,23 @@ server <- function(input, output, session) {
         yaxis = list(title = "", autorange = "reversed", automargin = TRUE), margin = list(l = 160))
   })
 
+  results_impact_locations <- reactive({
+    prepare_impact_locations(results_comparison(), results_snapshot()$after$reservoirs)
+  })
+
+  output$results_impact_map_info <- renderUI({
+    locations <- results_impact_locations()
+    if (!nrow(locations$data)) return(tags$p("Não há reservatórios com alteração e coordenadas válidas para exibir no mapa."))
+    tagList(if (locations$missing > 0) tags$p(sprintf("%d reservatórios da tabela estão sem coordenadas válidas e não aparecem no mapa.", locations$missing)),
+      leaflet::leafletOutput("results_impact_map", height = "430px"))
+  })
+
+  output$results_impact_map <- leaflet::renderLeaflet({
+    locations <- results_impact_locations()
+    req(nrow(locations$data) > 0)
+    results_impact_map(locations$data)
+  })
+
   output$results_series_controls <- renderUI({
     req(etapas_concluidas()[7])
     result <- results_snapshot()
@@ -1109,8 +1164,8 @@ server <- function(input, output, session) {
     variables <- input$results_series_variables
     if (!length(variables)) return(div(class = "alert alert-info", "Selecione pelo menos uma série para visualizar."))
     tagList(
-      if ("Vol_fimmes_hm3" %in% variables) tagList(tags$h4("Volume armazenado"), plotly::plotlyOutput("results_series_volume", height = "350px")),
-      if (any(variables %in% c("Aflu_m3s", "Ret_m3s", "Ver_m3s"))) tagList(tags$h4("Vazões mensais"), plotly::plotlyOutput("results_series_flows", height = "400px"))
+      if ("Vol_fimmes_hm3" %in% variables) tagList(tags$h4("Volume armazenado"), downloadable_plot("results_series_volume", height = "350px")),
+      if (any(variables %in% c("Aflu_m3s", "Ret_m3s", "Ver_m3s"))) tagList(tags$h4("Vazões mensais"), downloadable_plot("results_series_flows", height = "400px"))
     )
   })
 
@@ -1124,19 +1179,174 @@ server <- function(input, output, session) {
     results_time_plot(results_series_data(), variables)
   })
 
-  output$download_results_sintese <- downloadHandler(
-    filename = function() "Sintese.xlsx",
+  output$results_seasonal_flows <- plotly::renderPlotly({
+    df <- results_series_data()
+    validate(need(any(vapply(df[c("Aflu_m3s", "Ret_m3s", "Ver_m3s")],
+      function(x) any(is.finite(x) & x >= 0), logical(1))), "Não há vazões válidas no período selecionado."))
+    results_seasonal_plot(df)
+  })
+  output$results_seasonal_volume <- plotly::renderPlotly({
+    df <- results_series_data()
+    validate(need(any(is.finite(df$Vol_fimmes_hm3) & df$Vol_fimmes_hm3 >= 0), "Não há volumes válidos no período selecionado."))
+    results_seasonal_plot(df, volume = TRUE)
+  })
+  output$results_duration_info <- renderUI({
+    df <- results_series_data()
+    valid <- is.finite(df$Aflu_m3s) & df$Aflu_m3s >= 0
+    tags$p(sprintf("%d meses válidos • %d com afluência zero • %d registros sem valor válido.",
+      sum(valid), sum(valid & df$Aflu_m3s == 0, na.rm = TRUE), sum(!valid)))
+  })
+  output$results_inflow_duration <- plotly::renderPlotly({
+    df <- results_series_data()
+    validate(need(any(is.finite(df$Aflu_m3s) & df$Aflu_m3s >= 0), "Não há afluências válidas no período selecionado."))
+    results_inflow_duration_plot(df)
+  })
+  output$results_distribution_info <- renderUI({
+    df <- results_series_data()
+    values <- df$Vol_fimmes_hm3
+    values <- values[is.finite(values) & values >= 0]
+    if (!length(values)) return(tags$p("Não há volumes válidos no período selecionado."))
+    quantiles <- stats::quantile(values, c(.1, .5, .9), names = FALSE)
+    tags$p(sprintf("%d meses válidos • %d registros sem valor válido • P10: %s hm³ • Mediana: %s hm³ • P90: %s hm³. P10 e P90 delimitam os 80%% centrais dos valores observados.",
+      length(values), nrow(df) - length(values), results_number(quantiles[1]),
+      results_number(quantiles[2]), results_number(quantiles[3])))
+  })
+  output$results_storage_distribution <- plotly::renderPlotly({
+    df <- results_series_data()
+    validate(need(any(is.finite(df$Vol_fimmes_hm3) & df$Vol_fimmes_hm3 >= 0), "Não há volumes válidos no período selecionado."))
+    results_storage_distribution_plot(df)
+  })
+
+  results_before_series_data <- reactive({
+    req(etapas_concluidas()[7], input$results_series_reservoir,
+      input$results_series_guarantee, input$results_series_period)
+    result <- results_snapshot()
+    req(result)
+    if (identical(as.character(input$results_series_reservoir), result$new_id)) {
+      return(list(message = "O novo açude não possui cenário anterior. Sua curva está no gráfico de volume armazenado acima."))
+    }
+    if (is.null(result$before_series)) return(list(message = "As séries do cenário anterior não estão disponíveis."))
+    df <- tryCatch(prepare_results_series(result$before_series, input$results_series_reservoir,
+      input$results_series_guarantee, input$results_series_period), error = function(e) e)
+    if (inherits(df, "error")) return(list(message = paste("Cenário anterior:", conditionMessage(df))))
+    list(data = df)
+  })
+
+  output$results_storage_controls <- renderUI({
+    changed <- results_comparison()
+    if (!nrow(changed)) return(tags$p("Não há reservatórios existentes com alteração de vazão para esta garantia."))
+    result <- results_snapshot()
+    choices <- setNames(changed$Codigo, paste0(changed$Reservatorio, " (", changed$Codigo, ")"))
+    dates <- unlist(lapply(result$series[[input$results_guarantee]][changed$Codigo],
+      function(df) as.numeric(as.Date(df$Datas))), use.names = FALSE)
+    dates <- as.Date(dates[is.finite(dates)], origin = "1970-01-01")
+    if (!length(dates)) return(tags$p("As séries de volume não estão disponíveis para esta garantia."))
+    period <- range(dates)
+    tagList(selectInput("results_storage_reservoir", "Reservatório existente", choices = choices),
+      dateRangeInput("results_storage_period", "Período da comparação", start = period[1], end = period[2],
+        min = period[1], max = period[2], language = "pt-BR", format = "dd/mm/yyyy", separator = " até "))
+  })
+
+  results_storage_comparison_data <- reactive({
+    result <- results_snapshot()
+    req(result, input$results_storage_reservoir, input$results_storage_period, input$results_guarantee)
+    req(input$results_storage_reservoir %in% results_comparison()$Codigo)
+    if (is.null(result$before_series)) return(list(message = "As séries do cenário anterior não estão disponíveis."))
+    df <- tryCatch({
+      before <- prepare_results_series(result$before_series, input$results_storage_reservoir,
+        input$results_guarantee, input$results_storage_period)
+      after <- prepare_results_series(result$series, input$results_storage_reservoir,
+        input$results_guarantee, input$results_storage_period)
+      compare_storage_series(before, after)
+    }, error = function(e) e)
+    if (inherits(df, "error")) return(list(message = conditionMessage(df)))
+    list(data = df)
+  })
+
+  output$results_storage_comparison_info <- renderUI({
+    comparison <- results_storage_comparison_data()
+    if (!is.null(comparison$message)) return(div(class = "alert alert-info", comparison$message))
+    result <- results_snapshot()
+    id <- input$results_storage_reservoir
+    method <- function(snapshot) {
+      value <- snapshot$general$Metodo[match(id, snapshot$general$ID)]
+      if (length(value) != 1L || is.na(value)) "Não disponível" else as.character(value)
+    }
+    tagList(tags$p(sprintf("Método antes: %s • Método depois: %s • %d meses comparáveis.",
+      method(result$before), method(result$after), sum(is.finite(comparison$data$Antes)))),
+      downloadable_plot("results_storage_comparison", height = "380px"))
+  })
+
+  output$results_storage_comparison <- plotly::renderPlotly({
+    comparison <- results_storage_comparison_data()
+    req(comparison$data)
+    results_storage_comparison_plot(comparison$data)
+  })
+
+  results_calendar_data <- reactive({
+    current <- results_series_data()
+    previous <- results_before_series_data()
+    result <- results_snapshot()
+    prepare <- function(df, snapshot) {
+      if (is.null(snapshot)) return(list(message = "Vazão de referência não disponível."))
+      row <- match(input$results_series_reservoir, snapshot$general$ID)
+      target <- snapshot$general[[input$results_series_guarantee]][row]
+      calendar <- tryCatch(prepare_failure_calendar(df, target, input$results_series_period), error = function(e) e)
+      if (inherits(calendar, "error")) list(message = conditionMessage(calendar)) else list(data = calendar)
+    }
+    list(before = if (!is.null(previous$message)) previous else prepare(previous$data, result$before),
+      after = prepare(current, result$after))
+  })
+
+  output$results_failure_calendars <- renderUI({
+    calendars <- results_calendar_data()
+    section <- function(calendar, title, output_id) {
+      if (!is.null(calendar$message)) return(tagList(tags$h5(title), tags$p(calendar$message)))
+      df <- calendar$data
+      valid <- sum(df$Estado != 2L)
+      failed <- sum(df$Estado == 1L)
+      tagList(tags$h5(title), tags$p(sprintf("Referência: %s m³/s • %d meses com falha em %d meses com dados • %d meses sem dados.",
+        results_number(df$Referencia[1]), failed, valid, sum(df$Estado == 2L))),
+        downloadable_plot(output_id, height = "440px"))
+    }
+    tagList(section(calendars$before, "Antes da inclusão", "results_calendar_before"),
+      section(calendars$after, "Depois da inclusão", "results_calendar_after"))
+  })
+
+  output$results_calendar_before <- plotly::renderPlotly({
+    df <- results_calendar_data()$before$data
+    req(df)
+    results_failure_calendar_plot(df)
+  })
+  output$results_calendar_after <- plotly::renderPlotly({
+    df <- results_calendar_data()$after$data
+    req(df)
+    results_failure_calendar_plot(df)
+  })
+
+  inclusion_download <- function() downloadHandler(
+    filename = function() paste0("Sintese_Novo_Reservatorio_", input$input_cod, ".xlsx"),
     content = function(file) {
       req(etapas_concluidas()[7])
-      file.copy(file.path(REDE_RES_TEST, "output", "sintese", "Sintese.xlsx"), file)
+      write_inclusion_summary(file, REDE_RES_TEST, REDE_RES_CONS, input$input_cod)
+    }
+  )
+  output$download_inclusion_summary <- inclusion_download()
+  output$download_results_inclusion_summary <- inclusion_download()
+
+  output$download_results_sintese <- downloadHandler(
+    filename = function() "Resultados_Rede_Ceara.xlsx",
+    content = function(file) {
+      req(etapas_concluidas()[7])
+      file.copy(file.path(REDE_RES_TEST, "output", "sintese", "Sintese.xlsx"), file, overwrite = TRUE)
     }
   )
 
   output$download_sintese <- downloadHandler(
-    filename = function() "Sintese.xlsx",
+    filename = function() "Resultados_Rede_Ceara.xlsx",
     content = function(file) {
       req(etapas_concluidas()[7])
-      file.copy(file.path(REDE_RES_TEST, "output", "sintese", "Sintese.xlsx"), file)
+      file.copy(file.path(REDE_RES_TEST, "output", "sintese", "Sintese.xlsx"), file, overwrite = TRUE)
     }
   )
 
