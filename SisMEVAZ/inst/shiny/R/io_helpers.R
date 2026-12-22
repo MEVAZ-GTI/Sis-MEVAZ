@@ -15,17 +15,21 @@ VALID_MODREG_VALUES <- c("KNN", "ML", "Multimodelo", "Médias Regionais")
 confirm_reservoir_model <- function(path, code, model) {
   model <- normalize_modreg(model)
   if (is.na(model) || !model %in% c("KNN", "ML", "Multimodelo")) stop("Escolha um modelo de regionalização válido.")
+  update_reservoir_cell(path, code, "MODELO_REGIONALIZACAO", model)
+}
+
+update_reservoir_cell <- function(path, code, field, value) {
   data <- openxlsx::read.xlsx(path, colNames = FALSE, skipEmptyRows = FALSE, skipEmptyCols = FALSE)
-  row <- which(trimws(as.character(data[[1]])) == "MODELO_REGIONALIZACAO")
+  row <- which(trimws(as.character(data[[1]])) == field)
   header <- which(trimws(as.character(data[[1]])) == "ID")
-  if (length(row) != 1L || length(header) != 1L) stop("A planilha da rede não possui a identificação do modelo.")
+  if (length(row) != 1L || length(header) != 1L) stop("Confira os campos ID e ", field, " na planilha da rede.")
   ids <- vapply(data, function(column) as.character(column[header]), character(1))
   column <- which(ids == as.character(code))
   if (length(column) != 1L || column == 1L) stop("O novo açude não foi encontrado na planilha da rede.")
   workbook <- openxlsx::loadWorkbook(path)
-  openxlsx::writeData(workbook, 1, model, startRow = row, startCol = column, colNames = FALSE, rowNames = FALSE)
+  openxlsx::writeData(workbook, 1, value, startRow = row, startCol = column, colNames = FALSE, rowNames = FALSE)
   openxlsx::saveWorkbook(workbook, path, overwrite = TRUE)
-  invisible(model)
+  invisible(value)
 }
 
 # ---- normalize_modreg: rotulos canonicos do modelo (NA se invalido) ----

@@ -153,54 +153,6 @@ clear_previous_simulation_data()
 # ambiente isolado, so para extrair o objeto 'ui'.
 # ---------------------------------------------------------------------
 
-# ---- Modal do CAV (Cota-Area-Volume) ----
-cav_modal_ui <- function() {
-  shiny::modalDialog(
-    title = "Importar curva Cota-Área-Volume (CAV)",
-    size = "l",
-    easyClose = FALSE,
-    shiny::div(class = "cav-spillway-highlight",
-      shiny::numericInput("input_cota_sang", "Cota do sangradouro (m)", value = NA, width = "100%"),
-      shiny::tags$p("Campo obrigatório. A cota informada deve existir na tabela do arquivo CAV.")
-    ),
-    shiny::fileInput("upload_cav_data", "Selecione o arquivo contendo a CAV",
-                     accept = c(".csv", ".xlsx", ".xls"), buttonLabel = "Selecionar arquivo...",
-                     placeholder = "Nenhum arquivo selecionado"),
-    shiny::div(class = "mevaz-model-explanations mevaz-cav-example",
-      shiny::tags$p(shiny::tags$strong("Exemplo do formato do arquivo")),
-      shiny::tags$table(
-        shiny::tags$thead(shiny::tags$tr(lapply(names(cav_example_data()), shiny::tags$th))),
-        shiny::tags$tbody(lapply(seq_len(nrow(cav_example_data())), function(i) {
-          shiny::tags$tr(lapply(cav_example_data()[i, ], function(value) shiny::tags$td(format(value, scientific = FALSE, trim = TRUE))))
-        }))
-      ),
-      shiny::tags$p("Valores apenas ilustrativos. Substitua pelos dados do seu açude."),
-      shiny::tags$ul(
-        shiny::tags$li("Formatos aceitos: CSV, XLSX ou XLS. Mantenha os nomes das três colunas exatamente como no exemplo."),
-        shiny::tags$li("COTA em metros; AREA_KM2 em km²; VOLUME_M3 em m³. Informe somente números nas células, sem escrever as unidades."),
-        shiny::tags$li("A cota do sangradouro deve constar em uma das linhas. Para CSV, use vírgula entre colunas e ponto como separador decimal.")
-      ),
-      shiny::downloadButton("download_cav_model", "Baixar modelo (.xlsx)", class = "btn-outline-primary")
-    ),
-    shiny::uiOutput("input_feedback"),
-    DT::DTOutput("cav_table"),
-    shiny::uiOutput("save_feedback"),
-    shiny::uiOutput("cav_requirements"),
-    shiny::div(
-      id = "cav_graph_container", style = "display:none; margin-top:15px;",
-      shiny::div(class = "mevaz-cav-charts",
-        shiny::div(shiny::tags$h6("Cota × Volume"), downloadable_plot("cav_graph", height = "360px")),
-        shiny::div(shiny::tags$h6("Cota × Área"), downloadable_plot("cav_area_graph", height = "360px"))
-      )
-    ),
-    footer = shiny::tagList(
-      shiny::actionButton("ver_grafico_button", "Ver Gráficos", class = "btn-primary"),
-      shiny::actionButton("confirm_save_button", "Confirmar e Salvar", class = "btn-success"),
-      shiny::modalButton("Fechar")
-    )
-  )
-}
-
 # ---- Modal generico de "processando..." (Trace a Bacia / Cascata / ponto / simulacao) ----
 processing_modal_ui <- function(title_text) {
   shiny::modalDialog(
