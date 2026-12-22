@@ -16,7 +16,7 @@ SisMEVAZ_interativo <- function(diretorio_de_dados = paste0(getwd(),"/../../dado
                                 endereco = "127.0.0.1") {
   dependencias <- c(
     "shiny", "bslib", "leaflet", "plotly", "DT", "shinyjs",
-    "readxl", "stars", "whitebox"
+    "readxl", "stars", "terra", "whitebox"
   )
   ausentes <- dependencias[
     !vapply(dependencias, requireNamespace, logical(1), quietly = TRUE)

@@ -16,10 +16,9 @@
 # =====================================================================
 
 # ---- trace_bacia_direct: traça a bacia a montante do ponto (whitebox) ----
-# Replica exatamente traca_bacia_shp_comando.R (mesmas chamadas whitebox +
-# raster + stars, na mesma ordem), mas em processo, sem Rscript subprocess.
-# Retorna a bacia tracada como sf (tambem grava bacia.tif/bacia.shp em
-# WORK_SHAPES_DIR, como o script original).
+# A direção D8 já está calculada. Cada célula contribuinte tem um caminho
+# contínuo até o exutório. Se nenhum pixel da bacia alcança uma borda
+# artificial, o recorte inclui toda a contribuição da grade original.
 trace_bacia_direct <- function(point_lon, point_lat) {
   direcao_fluxo_tif <- file.path(DADOS_DASH, "direcao_fluxo_anadem_v1_24M_recortado.tif")
   if (!file.exists(direcao_fluxo_tif)) {
@@ -33,33 +32,57 @@ trace_bacia_direct <- function(point_lon, point_lat) {
          "ou ./instalacao/linux/instalar_sismevaz.sh (Linux/macOS).")
   }
 
-  # Ponto do exutorio, sem CRS definido (identico ao original_crs=None do Python
-  # e ao ponto sem CRS gravado por traca_bacia_shp_comando.R).
-  pt_sf <- sf::st_sf(id = 1, geometry = sf::st_sfc(sf::st_point(c(point_lon, point_lat))))
+  grade <- terra::rast(direcao_fluxo_tif)
+  xy <- matrix(c(point_lon, point_lat), nrow = 1)
+  celula <- terra::cellFromXY(grade, xy)
+  if (is.na(celula) || is.na(terra::extract(grade, xy)[[1]])) {
+    stop("O ponto está fora da área com dados de drenagem. Escolha outro local.")
+  }
+  pt_sf <- sf::st_sf(id = 1, geometry = sf::st_sfc(sf::st_point(as.numeric(xy)), crs = 4326))
   pt_path <- work_shape_path("single_point.shp")
   write_shapefile_with_retry(pt_sf, pt_path)
 
-  old_wd <- getwd()
-  on.exit(setwd(old_wd), add = TRUE)
-  setwd(WORK_SHAPES_DIR)
+  recorte <- tempfile("fluxo_", tmpdir = WORK_SHAPES_DIR, fileext = ".tif")
+  on.exit(unlink(recorte), add = TRUE)
+  saida <- work_shape_path("bacia.tif")
+  rc <- terra::rowColFromCell(grade, celula)
+  # Índices GDAL a partir de zero, com limite superior exclusivo.
+  centro <- c(rc[1, 2], rc[1, 1]) - 1L
+  tamanho <- c(ncol(grade), nrow(grade))
+  inicio <- pmax(0, centro - 1024L)
+  fim <- pmin(tamanho, centro + 1025L)
+  repeat {
+    largura <- fim - inicio
+    entrada <- direcao_fluxo_tif
+    if (any(largura < tamanho)) {
+      sf::gdal_utils("translate", direcao_fluxo_tif, recorte,
+        options = c("-srcwin", as.character(c(inicio, largura)), "-co", "COMPRESS=DEFLATE"),
+        quiet = TRUE)
+      entrada <- recorte
+    }
 
-  whitebox::wbt_watershed(
-    d8_pntr = direcao_fluxo_tif,
-    pour_pts = "single_point.shp",
-    output = "bacia.tif",
-    wd = WORK_SHAPES_DIR,
-    verbose_mode = FALSE
-  )
+    # Nunca reutilizar o resultado de um traçado anterior após falha do processo.
+    if (file.exists(saida) && !file.remove(saida)) stop("Não foi possível substituir a bacia anterior.")
+    gc()
+    whitebox::wbt_watershed(d8_pntr = entrada, pour_pts = pt_path,
+      output = saida, wd = WORK_SHAPES_DIR, verbose_mode = FALSE)
+    if (!file.exists(saida)) stop("O WhiteboxTools não gerou a bacia. Confira o ponto de barramento.")
 
-  if (!file.exists("bacia.tif")) {
-    stop("O WhiteboxTools nao gerou 'bacia.tif' em: ", WORK_SHAPES_DIR,
-         "\nVerifique o arquivo de direcao de fluxo e se o ponto esta dentro da area coberta por ele.")
+    # Poligonizar sem criar as matrizes completas de valores e máscara no R.
+    poligonos <- terra::as.polygons(terra::rast(saida), na.rm = TRUE)
+    if (!nrow(poligonos)) stop("Não foi possível delimitar uma bacia neste ponto.")
+    limites <- as.vector(terra::ext(poligonos))
+    passo <- terra::res(grade)
+    minimo <- round((limites[c(1, 4)] - c(terra::xmin(grade), terra::ymax(grade))) / (passo * c(1, -1)))
+    maximo <- minimo + round(c(diff(limites[1:2]), diff(limites[3:4])) / passo)
+    antes <- minimo <= inicio & inicio > 0
+    depois <- maximo >= fim & fim < tamanho
+    if (!any(antes | depois)) break
+    inicio <- pmax(0, inicio - antes * largura)
+    fim <- pmin(tamanho, fim + depois * largura)
   }
-
-  bacia_raster <- raster::raster("bacia.tif")
-  bacia_shape <- stars::st_as_stars(bacia_raster) |> sf::st_as_sf(merge = TRUE)
-  sf::st_write(bacia_shape, "bacia.shp", append = FALSE, quiet = TRUE)
-
+  bacia_shape <- sf::st_cast(sf::st_as_sf(poligonos), "POLYGON", warn = FALSE)
+  write_shapefile_with_retry(bacia_shape, work_shape_path("bacia.shp"))
   bacia_shape
 }
 
