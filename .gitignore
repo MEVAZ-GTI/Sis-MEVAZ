@@ -1,1 +1,15 @@
 /dados/
+
+# Histórico e sessões do R
+.Rhistory
+.RData
+.RDataTmp*
+.Ruserdata
+.Rproj.user/
+Rplots.pdf
+
+# Arquivos temporários do R e de editores
+Rtmp*/
+*.swp
+*.swo
+*~
