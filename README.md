@@ -2,92 +2,52 @@ A Metodologia para o Cálculo de Vazões (MEVAZ) é a metodologia oficial para a
 
 Este repositório contém o pacote R `SisMEVAZ` e sua interface web em R/Shiny. O código fica concentrado em `SisMEVAZ/`, enquanto os dados operacionais permanecem na pasta `dados/`, fora do pacote.
 
-## Instalação recomendada no Windows (sem terminal)
-
-1. Instale uma versão atual do R (4.5.0 ou posterior).
-2. Baixe ou clone este projeto.
-3. Baixe e descompacte a pasta `dados` na raiz do projeto.
-4. Dê duplo clique em `instalacao/windows/Instalar-SisMEVAZ.bat`.
-5. Depois, dê duplo clique em `abrir_interface/windows/Abrir-SisMEVAZ.bat`.
-
-O instalador localiza automaticamente o R, instala o pacote, a interface e as dependências e cria um atalho na Área de Trabalho. Não é necessário instalar RStudio, Rtools ou `devtools`, nem abrir um terminal.
-
 ## Requisitos
 
-- R 4.5.0 ou posterior;
-- navegador atualizado;
-- conexão com a internet na primeira instalação;
-- pelo menos 10 a 15 GB livres;
-- a pasta externa `dados`, disponível no link abaixo.
+- [R](https://cran.r-project.org/) **4.2.0 ou posterior**, conforme o [DESCRIPTION](SisMEVAZ/DESCRIPTION).
+- Navegador atualizado, internet para a instalação e 10 a 15 GB de espaço livre recomendado.
+- [Base de dados do Sis-MEVAZ](https://drive.google.com/drive/u/4/folders/15mRYs24cTWXQQ3eAYL6quIRyxJnBcDGx), distribuída separadamente do Git.
 
-Compatibilidade verificada localmente: construção, instalação e carregamento no R 4.5.1 sobre Ubuntu 24.04. Novas versões do R devem passar pelo mesmo teste antes de serem declaradas homologadas.
+O mínimo declarado pelo pacote é 4.2.0. Os scripts usam o `Rscript` encontrado no computador, sem exigir uma versão exata. A instalação também depende de versões compatíveis dos pacotes R e das bibliotecas do sistema. Para conferir qual versão será usada pelo terminal, execute `Rscript --version`.
 
-## Docker no Linux (alternativa reproduzível)
+## Preparação
 
-Use Docker quando o R instalado na máquina for antigo ou quando não quiser alterar o ambiente local. O R da máquina não é utilizado: a imagem contém o R 4.5.3, as bibliotecas geoespaciais, os pacotes R e o WhiteboxTools.
-
-Antes de iniciar, confirme que a pasta `dados` está na raiz do projeto e execute os comandos a partir dessa raiz.
-
-### Verificar o Docker
+Baixe o projeto pelo [GitHub](https://github.com/MEVAZ-GTI/Sis-MEVAZ) ou use Git no terminal.
 
 ```bash
-docker --version
-docker compose version
+git clone https://github.com/MEVAZ-GTI/Sis-MEVAZ.git
+cd Sis-MEVAZ
 ```
 
-Se o serviço não estiver ativo em uma distribuição com systemd:
+Descompacte a base na raiz do projeto. A pasta `dados/` deve ficar ao lado de `SisMEVAZ/` e conter `Dados_fixos`, `Plu_ETP`, `RededeReservatorios_consolidada` e `RededeReservatorios_em_teste`.
+
+## Instalação e abertura do painel
+
+Os instaladores incluem o pacote, a interface Shiny, as dependências e o WhiteboxTools. O uso do RStudio é opcional.
+
+### Windows
+
+1. Dê duplo clique em `instalacao/windows/Instalar-SisMEVAZ.bat` e aguarde a conclusão.
+2. Para abrir o painel, dê duplo clique em `abrir_interface/windows/Abrir-SisMEVAZ.bat`.
+
+### Linux e macOS
+
+Na raiz do projeto, execute os comandos de instalação.
 
 ```bash
-sudo systemctl start docker
+chmod +x instalacao/linux/instalar_sismevaz.sh abrir_interface/linux/abrir_sismevaz.sh
+./instalacao/linux/instalar_sismevaz.sh
 ```
 
-### Erro de permissão em `/var/run/docker.sock`
+Para abrir o painel, execute `./abrir_interface/linux/abrir_sismevaz.sh`.
 
-A mensagem `permission denied while trying to connect to the docker API` significa que o usuário atual não tem acesso ao socket do daemon Docker. Não é um erro da imagem Sis-MEVAZ.
+### Acesso pelo navegador
 
-Para executar imediatamente:
+Antes de iniciar, confira se a porta 8082 está livre. Os iniciadores podem encerrar o processo que estiver usando essa porta.
 
-```bash
-sudo docker compose up --build
-```
+Acesse <http://localhost:8082>. Para encerrar, feche a janela do iniciador no Windows ou pressione `Ctrl+C` no terminal no Linux e macOS.
 
-Para permitir o uso futuro sem `sudo`:
-
-```bash
-sudo groupadd -f docker
-sudo usermod -aG docker "$USER"
-newgrp docker
-docker run --rm hello-world
-```
-
-Adicionar um usuário ao grupo `docker` concede privilégios equivalentes aos de administrador. Em computadores institucionais ou compartilhados, consulte a equipe responsável antes de fazer essa alteração. Também é possível continuar usando `sudo` sem alterar os grupos do usuário.
-
-Depois da configuração:
-
-```bash
-docker compose up --build
-```
-
-Quando aparecer a mensagem de que o servidor está ativo, abra <http://localhost:8082>. Para encerrar, pressione `Ctrl+C`. Nas próximas execuções, se o código não mudou, basta:
-
-```bash
-docker compose up
-```
-
-Para executar em segundo plano ou parar o sistema:
-
-```bash
-docker compose up -d
-docker compose down
-```
-
-A pasta local `dados` é montada no contêiner; entradas e resultados permanecem no computador.
-
-## Instalação nativa em Linux/macOS
-
-- Windows, Linux ou macOS
-- [R](https://cran.r-project.org/), versão 4.5.0 ou posterior
-- A pasta de dados `dados` https://drive.google.com/drive/u/4/folders/15mRYs24cTWXQQ3eAYL6quIRyxJnBcDGx (~5 GB). **Esta pasta não está incluída neste repositório Git** por causa do seu tamanho.
+Para abrir a interface diretamente pelo R ou executar uma simulação sem o painel, consulte o [guia do pacote](SisMEVAZ/README.md).
 
 ## Estrutura do repositório
 
@@ -95,7 +55,7 @@ A pasta local `dados` é montada no contêiner; entradas e resultados permanecem
 | --- | --- |
 | `SisMEVAZ/R/` | Funções do pacote R e back-end de cálculo |
 | `SisMEVAZ/inst/shiny/` | Interface web em R/Shiny |
-| `instalacao/instalar_sismevaz.R` | Lógica comum usada pelos dois instaladores e pelo Docker |
+| `instalacao/instalar_sismevaz.R` | Lógica comum usada pelos instaladores |
 | `instalacao/windows/` | Instalador para Windows |
 | `instalacao/linux/` | Instalador para Linux/macOS |
 | `abrir_interface/windows/` | Iniciador da interface no Windows |
@@ -107,45 +67,8 @@ temporário do sistema durante a execução e removidos quando o aplicativo
 é encerrado. As entradas e os resultados da simulação continuam sendo
 gravados em `dados/RededeReservatorios_em_teste/`.
 
-## Instalação nativa
-
-Clone este repositório:
-
-```
-git clone https://github.com/maetzoo/Sis-MEVAZ-dash-no-shiny.git
-```
-
-A instalação inclui, em uma única etapa, o pacote R, a interface interativa, suas dependências e o WhiteboxTools. Não é necessário abrir o RStudio ou instalar separadamente os pacotes do Shiny.
-
-**Windows**
-
-Dê duplo clique em **`instalacao/windows/Instalar-SisMEVAZ.bat`**.
-
-**Linux / macOS**
-
-```
-chmod +x instalacao/linux/instalar_sismevaz.sh abrir_interface/linux/abrir_sismevaz.sh
-./instalacao/linux/instalar_sismevaz.sh
-```
-
-## Configuração dos dados
-
-No modo interativo, a pasta `dados` deve permanecer na raiz do projeto. Ela deve conter `Dados_fixos`, `Plu_ETP`, `RededeReservatorios_consolidada` e `RededeReservatorios_em_teste`. Usuários do R podem informar outro local pelo argumento `diretorio_de_dados` de `SisMEVAZ_interativo()`.
-
-## Executar o painel
-
-- **Windows**: use o atalho criado ou dê duplo clique em **`abrir_interface/windows/Abrir-SisMEVAZ.bat`**.
-- **Linux/macOS**: execute **`./abrir_interface/linux/abrir_sismevaz.sh`**.
-
-O iniciador confere se o R é 4.5.0 ou posterior e o pacote instalado, localiza a pasta `dados`, chama `SisMEVAZ::SisMEVAZ_interativo()` e abre o navegador em `http://localhost:8082`. Para parar, feche a janela (Windows) ou pressione `Ctrl+C` (Linux/macOS).
-
 ## Solução de problemas
 
-- **"permission denied" em `/var/run/docker.sock`**: execute temporariamente com `sudo` ou configure o grupo `docker` conforme a seção "Docker no Linux".
-- **"Cannot connect to the Docker daemon"**: inicie o serviço com `sudo systemctl start docker`.
-
-
-- **"R compatível não foi encontrado"**: instale ou selecione o R 4.5.0 ou posterior e execute novamente.
-- **"Instalação incompleta"**: execute novamente `instalar_sismevaz` para instalar o pacote e todos os componentes da interface.
-- **"A pasta 'dados' nao foi encontrada"**: ver "Configuração dos dados" acima.
-- Os erros de traçado de bacia ou de simulação exigem que o R e o pacote `SisMEVAZ` estejam corretamente instalados (etapa de instalação do R).
+- **Rscript não encontrado** — confira se o R está instalado e se o executável está no PATH.
+- **Instalação incompleta** — confira a versão exibida pelo instalador e a primeira mensagem de erro sobre dependências. Após corrigir a causa, execute o instalador novamente.
+- **Pasta de dados não encontrada** — verifique se existe `dados/Dados_fixos` na raiz do projeto e se a extração criou uma pasta `dados` extra.

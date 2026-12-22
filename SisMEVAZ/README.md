@@ -4,13 +4,11 @@ Pacote R da metodologia MEVAZ, incluindo a interface interativa em Shiny.
 
 ## Requisito de versão
 
-O Sis-MEVAZ requer **R 4.5.0 ou posterior**. Os instaladores recusam apenas versões anteriores. O sistema não usa `devtools` para instalação; versões novas devem ser validadas antes de entrarem na matriz de versões homologadas.
-
-A instalação e o carregamento do pacote foram verificados no R 4.5.1. A imagem Docker conserva o R 4.5.3 como ambiente de referência.
+O [DESCRIPTION](DESCRIPTION) declara **R 4.2.0 ou posterior**. Os instaladores usam o `Rscript` disponível. A instalação depende também da compatibilidade das dependências com a versão do R e o sistema operacional.
 
 ## Instalação completa para usuários
 
-A partir da raiz do repositório:
+Prepare a [base de dados e os pré-requisitos](../README.md#requisitos). A partir da raiz do repositório, escolha o instalador do seu sistema.
 
 - Windows: dê duplo clique em `instalacao/windows/Instalar-SisMEVAZ.bat`.
 - Linux/macOS: execute `./instalacao/linux/instalar_sismevaz.sh`.
@@ -22,25 +20,27 @@ No Windows, não é necessário usar o terminal. Uma única etapa instala o paco
 
 Para o uso cotidiano:
 
-- Windows: use o atalho criado ou dê duplo clique em `abrir_interface/windows/Abrir-SisMEVAZ.bat`.
+- Windows: dê duplo clique em `abrir_interface/windows/Abrir-SisMEVAZ.bat`.
 - Linux/macOS: execute `./abrir_interface/linux/abrir_sismevaz.sh`.
 
-Também é possível iniciar pelo R:
+No R, com o diretório de trabalho na raiz do projeto, execute
 
 ```r
-SisMEVAZ::SisMEVAZ_interativo(diretorio_de_dados = "CAMINHO/QUE/CONTEM/DADOS")
+SisMEVAZ::SisMEVAZ_interativo(diretorio_de_dados = getwd())
 ```
 
 O caminho informado deve apontar para o diretório que contém a pasta `dados`.
 
 ## Uso programático
 
+As funções de cálculo recebem a própria pasta `dados/`. Execute o exemplo na raiz do projeto após preparar as entradas da rede em teste.
+
 ```r
 library(SisMEVAZ)
 
-SisMEVAZ_redeTeste(diretorio_de_dados = "CAMINHO/para/dados")
+SisMEVAZ_redeTeste(diretorio_de_dados = file.path(getwd(), "dados"))
 SisMEVAZ_print_Sintese(
-  diretorio_de_dados = "CAMINHO/para/dados",
+  diretorio_de_dados = file.path(getwd(), "dados"),
   versao_print = "redeTeste"
 )
 ```

@@ -2,8 +2,8 @@
 #'
 #' Abre no navegador a interface Shiny instalada junto com o pacote.
 #'
-#' @param diretorio_de_dados Diretório que contém a pasta `dados`. Por padrão,
-#'   utiliza o diretório de trabalho atual.
+#' @param diretorio_de_dados Diretório que contém a pasta `dados`. Se a pasta
+#'   estiver no diretório de trabalho, informe `getwd()` explicitamente.
 #' @param navegador Se deve abrir automaticamente o navegador.
 #' @param porta Porta local utilizada pelo servidor Shiny.
 #' @param endereco Endereço em que o servidor escuta. O padrão é somente local.

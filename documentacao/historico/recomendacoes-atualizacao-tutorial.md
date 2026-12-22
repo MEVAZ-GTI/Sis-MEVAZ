@@ -1,3 +1,5 @@
+> **Documento histórico.** As orientações sobre versões do R e instalação estão desatualizadas. Consulte o [guia atual](../../README.md#requisitos).
+
 # Recomendações para atualizar a instalação no tutorial do Sis-MEVAZ
 
 A Parte II do tutorial precisa ser reestruturada porque os antigos passos 4 a 7 foram substituídos por um instalador único, válido tanto para o pacote R quanto para a interface interativa.

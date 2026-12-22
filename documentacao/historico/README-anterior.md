@@ -1,3 +1,5 @@
+> **Documento histórico.** As orientações sobre versões do R e instalação estão desatualizadas. Consulte o [guia atual](../../README.md#requisitos).
+
 A Metodologia para o Cálculo de Vazões (MEVAZ) é a metodologia oficial para a estimativa das séries de vazões afluentes aos reservatórios no Ceará e de sua oferta hídrica de longo prazo.
 
 Este repositório contém o pacote R `SisMEVAZ` e sua interface web em R/Shiny. O código fica concentrado em `SisMEVAZ/`, enquanto os dados operacionais permanecem na pasta `dados/`, fora do pacote.
